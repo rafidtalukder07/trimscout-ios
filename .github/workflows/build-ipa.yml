@@ -1,0 +1,82 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build TrimScout Unsigned IPA (120Hz ProMotion)
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer 2>/dev/null || true
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned Release Archive (arm64 iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TrimScout.xcodeproj \
+            -scheme TrimScout \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/TrimScout.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            archive | xcpretty || xcodebuild \
+            -project TrimScout.xcodeproj \
+            -scheme TrimScout \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/TrimScout.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/TrimScout.xcarchive/Products/Applications/TrimScout.app build/Payload/
+          cd build
+          zip -qry TrimScout-unsigned.ipa Payload
+          ls -lh TrimScout-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrimScout-unsigned-ipa
+          path: build/TrimScout-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish GitHub Release (Latest IPA)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v2.0.${{ github.run_number }}"
+          gh release create "$TAG" build/TrimScout-unsigned.ipa \
+            --title "TrimScout Native iOS $TAG" \
+            --notes "Native 120Hz ProMotion SwiftUI build with Core Haptics, 20 Vehicle Categories, 400+ Global Brands, Official OEM Photos, and Local Garage. Download \`TrimScout-unsigned.ipa\` and sign/install via AltStore, SideStore, Feather, ESign, or TrollStore." \
+            --latest
