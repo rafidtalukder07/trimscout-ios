@@ -290,8 +290,8 @@ struct CarDetailSheet: View {
             loadingRecalls = false
         }
         .task(id: activeTrim.id) {
-            // Fast path: if trim already has oem=1 photo URL, no extra fetch needed!
-            if let existing = activeTrim.imageUrl, existing.contains("oem=1") {
+            // Fast path: if backend already resolved a verified /api/photo URL for this trim, never overwrite it!
+            if let existing = activeTrim.imageUrl, existing.hasPrefix("/api/photo") {
                 return
             }
             if trimPhotoOverrides[activeTrim.id] == nil,
